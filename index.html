@@ -57,7 +57,7 @@ footer{padding:26px 0;color:var(--muted);font-size:.9rem;text-align:center}
 <a class="brand" href="#home">KMPC</a>
 <button class="btn alt" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
 <div class="links" id="links">
-<a href="#about">About</a><a href="#card">Player card</a><a href="#resources">Resources</a><a href="#faq">Rules &amp; FAQ</a><a href="#join">Join us</a>
+<a href="#about">About</a><a href="#card">Player card</a><a href="#players">Players</a><a href="#resources">Resources</a><a href="#faq">Rules &amp; FAQ</a><a href="#join">Join us</a>
 </div>
 </nav></header>
 
@@ -90,15 +90,20 @@ footer{padding:26px 0;color:var(--muted);font-size:.9rem;text-align:center}
 </div></section>
 
 <section class="s" id="card"><div class="wrap">
-<h2>Make your player card</h2><p>Fill it in, copy it and paste it in Discord to find teammates.</p>
+<h2>Make your player card</h2><p>Post your card to find teammates. Your name, mode and device will be public on this site and in Discord.</p>
 <div class="two">
 <form id="form">
 <label>In-game name<input id="ign" maxlength="24" placeholder="Your IGN" autocomplete="off"></label>
 <label>Favourite mode<select id="mode"><option>BedWars</option><option>SkyWars</option><option>Duels</option><option>Survival PvP</option></select></label>
 <label>Device<select id="dev"><option>Mobile</option><option>PC</option><option>Console</option></select></label>
 </form>
-<div class="card"><h3>KMPC player</h3><pre id="out"></pre><button class="btn" id="copy">Copy card</button></div>
+<div class="card"><h3>KMPC player</h3><pre id="out"></pre><div class="row"><button class="btn" id="send">Post my card</button><button class="btn alt" id="copy">Copy card</button></div><p id="status" aria-live="polite"></p></div>
 </div>
+</div></section>
+
+<section class="s" id="players"><div class="wrap">
+<h2>Players</h2><p id="empty">Loading players…</p>
+<div class="list" id="plist"></div>
 </div></section>
 
 <section class="s" id="resources"><div class="wrap">
@@ -146,6 +151,31 @@ draw();
 $('copy').onclick=async()=>{
   try{await navigator.clipboard.writeText($('out').textContent);$('copy').textContent='Copied'}
   catch{getSelection().selectAllChildren($('out'));$('copy').textContent='Selected, now copy it'}
+};
+// Paste your Cloudflare Worker address between the quotes
+const API='';
+function addPlayer(p,first){
+  const d=document.createElement('div'),n=document.createElement('h3'),t=document.createElement('p');
+  d.dataset.ign=p.ign.toLowerCase();n.textContent=p.ign;t.textContent=p.mode+', '+p.device;d.append(n,t);
+  [...$('plist').children].find(x=>x.dataset.ign===d.dataset.ign)?.remove();
+  $('plist')[first?'prepend':'append'](d);$('empty').textContent='';
+}
+async function load(){
+  if(!API){$('empty').textContent='The player list is not set up yet.';return}
+  try{const res=await fetch(API);if(!res.ok)throw 0;const list=await res.json();
+    $('empty').textContent=list.length?'':'No players yet. Post the first card.';list.forEach(p=>addPlayer(p))}
+  catch{$('empty').textContent='Could not load players. Refresh to try again.'}
+}
+load();
+$('send').onclick=async()=>{
+  const p={ign:$('ign').value.trim(),mode:$('mode').value,device:$('dev').value},say=m=>$('status').textContent=m;
+  if(!/^[A-Za-z0-9_ ]{3,20}$/.test(p.ign))return say('Enter your name: 3 to 20 letters, numbers, spaces or _');
+  if(!API)return say('Posting is not set up yet.');
+  $('send').disabled=true;say('Posting…');
+  try{const res=await fetch(API,{method:'POST',body:JSON.stringify(p)});const out=await res.json();
+    if(!res.ok)say(out.error);else{addPlayer(p,true);say(out.discord?'Posted to the site and Discord.':'Saved on the site, but Discord did not receive it.')}}
+  catch{say('Could not post. Check your connection and try again.')}
+  $('send').disabled=false;
 };
 const obs=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)links.querySelectorAll('a').forEach(a=>a.classList.toggle('on',a.hash==='#'+e.target.id))}),{rootMargin:'-40% 0px -55%'});
 document.querySelectorAll('main section').forEach(s=>obs.observe(s));
